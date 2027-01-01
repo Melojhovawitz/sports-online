@@ -19,9 +19,10 @@
   const send = (m, i=0) => window.touchInput && window.touchInput(m, i);
   [['swing1',0],['swing2',1]].forEach(([id,i]) => {
     const b = $(id);
-    b.onpointerdown = e => { b.setPointerCapture(e.pointerId); held = {t:performance.now(), x:e.clientX}; };
-    b.onpointercancel = () => held = null;
+    b.onpointerdown = e => { b.setPointerCapture(e.pointerId); held = {t:performance.now(), x:e.clientX}; window.charging = held.t; };
+    b.onpointercancel = () => { held = null; window.charging = 0; };
     b.onpointerup = e => {
+      window.charging = 0;
       if (!held) return;
       send({t:'throw', power:Math.max(.15, Math.min(1, (performance.now()-held.t)/1200)), spin:Math.max(-1, Math.min(1, (e.clientX-held.x)/80))}, i);
       held = null;
