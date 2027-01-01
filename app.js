@@ -47,7 +47,7 @@ function phone() {
 }
 
 function host() {
-  const cv = $('c');
+  let cv = $('c'), raf = 0, game = 0, lastList = null, lastOnline = false, call = null, ticker = 0;
   const code = Array.from({length:5}, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random()*31|0]).join('');
   let players = [], turn = 0, pins = [], ball = null, aim = 0, spin = 0, hold = 0, friend = null, inbox = [], started = false, tennis = false, ballpark = false, golf = false, boxing = false, online = false, watching = false, over = false, pads = 0;
 
@@ -86,12 +86,11 @@ function host() {
         if (m.t === 'hello' && !started) {
           const me = look(), them = safe(m.me);
           const list = [{...me, type:'local'}, {...them, type:'remote'}];
-          if ($('sport').value === 'Bowling') { c.send({t:'start', host: me}); begin(list); }
-          else share(c, list);
+          startFriend(c, list);
         } else if (m.t === 'roll') inbox.push(m);
         else if (m.t === 'in' && online && m.m) input({t:String(m.m.t), d:clamp(m.m.d,-1,1), power:clamp(m.m.power,0,1), spin:clamp(m.m.spin,-1,1)}, 1, true);
       });
-      c.on('close', () => $('msg').textContent = 'Your friend left. Press Menu.');
+      c.on('close', () => { friend = null; $('again').hidden = true; $('msg').textContent = 'Your friend left. Press Menu.'; });
     } else c.on('open', () => c.close());
   });
   $('joinBtn').onclick = () => {
@@ -102,6 +101,8 @@ function host() {
     friend.on('data', m => {
       if (m.t === 'start' && !started) begin([{...safe(m.host), type:'remote'}, {...look(), type:'local'}]);
       else if (m.t === 'roll') inbox.push(m);
+      else if (m.t === 'menu') toMenu(true);
+      else if (m.t === 'over' && watching) gameOver(String(m.text));
       else if (m.t === 'watch' && !started) {
         started = watching = true; showControls(['Tennis','Baseball','Golf','Boxing'].includes(m.sport) ? m.sport : 'Tennis');
         $('menu').hidden = true; $('game').hidden = false; cv.hidden = true; $('feed').hidden = false;
@@ -111,8 +112,8 @@ function host() {
     });
     friend.on('close', () => $('msg').textContent = 'Your friend left. Press Menu.');
   };
-  $('solo').onclick = () => play([{...look(), type:'local'}, {name:'Bot', skin:'#8fd0e8', hair:'#46607a', shirt:'#6a4c93', style:['Spiky','Bun','Short','Long'][Math.random()*4|0], type:'bot'}]);
-  $('local').onclick = () => play([{...look(), type:'local'}, {name:'Player 2', skin:'#e8b48f', hair:'#111111', shirt:'#2a9d8f', style:['Spiky','Bun','Long'][Math.random()*3|0], hat:'Cap', type:'local'}]);
+  $('solo').onclick = () => (lastOnline = false) || play([{...look(), type:'local'}, {name:'Bot', skin:'#8fd0e8', hair:'#46607a', shirt:'#6a4c93', style:['Spiky','Bun','Short','Long'][Math.random()*4|0], type:'bot'}]);
+  $('local').onclick = () => (lastOnline = false) || play([{...look(), type:'local'}, {name:'Player 2', skin:'#e8b48f', hair:'#111111', shirt:'#2a9d8f', style:['Spiky','Bun','Long'][Math.random()*3|0], hat:'Cap', type:'local'}]);
 
   peer.on('call', call => {
     if (!friend || call.peer !== friend.peer) return;
@@ -120,13 +121,12 @@ function host() {
     call.on('stream', stream => { $('feed').srcObject = stream; $('feed').play(); });
   });
   function share(c, list) {
-    online = true;
+    online = true; lastOnline = true;
     play(list);
     c.send({t:'watch', sport:$('sport').value});
-    peer.call(c.peer, cv.captureStream(30));
-    const sound = SFX.play;
+    call = peer.call(c.peer, cv.captureStream(30));
     SFX.play = n => { sound(n); if (c.open) c.send({t:'sfx', n}); };
-    setInterval(() => c.open && c.send({t:'text', msg:$('msg').textContent, hud:$('hud').textContent}), 200);
+    ticker = setInterval(() => c.open && c.send({t:'text', msg:$('msg').textContent, hud:$('hud').textContent}), 200);
   }
   let pressed = 0;
   addEventListener('keydown', e => {
@@ -139,12 +139,46 @@ function host() {
     if (watching && e.code === 'Space' && pressed) { input({t:'throw', power:Math.min(1,(performance.now()-pressed)/1200), spin:0}); pressed = 0; }
   });
   window.touchInput = (m, i) => input(m, i);
+  const sound = SFX.play;
+  function startFriend(c, list) {
+    if ($('sport').value === 'Bowling') { c.send({t:'start', host: list[0]}); lastOnline = true; begin(list); }
+    else share(c, list);
+  }
+  function toMenu(fromHost) {
+    if (watching && !fromHost) { friend?.close(); friend = null; }
+    else if (online || lastOnline) { if (!fromHost && friend?.open) friend.send({t:'menu'}); }
+    game++; cancelAnimationFrame(raf); clearInterval(ticker); call?.close(); call = null; SFX.play = sound;
+    [Tennis, Baseball, Golf, Boxing].forEach(g => g?.stop()); Tennis = Baseball = Golf = Boxing = undefined;
+    started = over = tennis = ballpark = golf = boxing = online = watching = false;
+    players = []; turn = 0; ball = null; inbox = []; hold = 0;
+    const fresh = cv.cloneNode(); cv.replaceWith(fresh); cv = fresh; cv.hidden = false;
+    $('feed').hidden = true; $('feed').srcObject = null;
+    ['msg','hud','scores'].forEach(id => $(id).textContent = '');
+    $('results').hidden = true; $('game').hidden = true; $('menu').hidden = false;
+    $('again').hidden = !(friend?.open && lastOnline && !fromHost);
+  }
+  window.gameOver = text => {
+    if (online && friend?.open) friend.send({t:'over', text});
+    $('winner').textContent = text; $('rematch').hidden = watching || (lastOnline && !online && lastList.some(p => p.type === 'remote') && !friend?.open);
+    $('results').hidden = false;
+  };
+  function rematch() {
+    const list = lastList.map(({frames, over, ...p}) => p), withFriend = list.some(p => p.type === 'remote');
+    toMenu(false);
+    if (!withFriend) { lastOnline = false; return play(list); }
+    if (friend?.open) startFriend(friend, list);
+  }
+  $('back').onclick = $('done').onclick = () => toMenu(false);
+  $('rematch').onclick = rematch;
+  $('again').onclick = () => friend?.open && startFriend(friend, lastList.map(({frames, over, ...p}) => p));
   function play(list) {
     const sport = $('sport').value;
     if (started || sport === 'Bowling') return begin(list);
     started = true; window.twoHere = list[1].type === 'local'; showControls(sport); tennis = sport === 'Tennis'; ballpark = sport === 'Baseball'; golf = sport === 'Golf'; boxing = sport === 'Boxing';
     players = list.map(p => ({...p, name: p.name || 'Player 1'}));
     $('menu').hidden = true; $('game').hidden = false;
+    lastList = list;
+    if (tennis) Tennis = newTennis(); if (ballpark) Baseball = newBaseball(); if (golf) Golf = newGolf(); if (boxing) Boxing = newBoxing();
     (boxing ? Boxing : golf ? Golf : ballpark ? Baseball : Tennis).start(cv, players, +$('level').value, $('hud'), $('msg'));
   }
   addEventListener('keydown', e => { if (tennis && !e.repeat && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); Tennis.swing(e.code === 'Enter' && players[1].type === 'local' ? 1 : 0); } });
@@ -177,7 +211,7 @@ function host() {
     started = true;
     players = list.map(p => ({...p, name: p.name || 'Player 1', frames: [[]]}));
     $('menu').hidden = true; $('game').hidden = false;
-    showControls('Bowling'); V.init(cv); rack(); ready(); requestAnimationFrame(loop);
+    lastList = list; showControls('Bowling'); V.init(cv); rack(); ready(); last = acc = 0; raf = requestAnimationFrame(loop);
   }
   function rack() {
     pins = [];
@@ -190,7 +224,7 @@ function host() {
     const p = cur();
     $('msg').textContent = `${p.name}, frame ${p.frames.length}` + (p.type === 'remote' ? ' (waiting for your friend)' : '');
     table();
-    if (p.type === 'bot') setTimeout(botRoll, 1200);
+    if (p.type === 'bot') { const g = game; setTimeout(() => g === game && botRoll(), 1200); }
   }
   function botRoll() {
     const err = +$('level').value, up = pins.filter(p => !p.down);
@@ -281,6 +315,7 @@ function host() {
         over = true; ball = null; table();
         const [a,b] = players.map(q => score(q.frames));
         $('msg').textContent = a === b ? `Tie game at ${a}` : `${players[a>b?0:1].name} wins!`;
+        gameOver($('msg').textContent);
         return;
       }
       turn = (turn+1) % players.length;
@@ -319,6 +354,6 @@ function host() {
     }
     V.render({pins, shot:ball, aim, who:cur(), slow, dt:dt*pace});
     $('hud').textContent = (slow ? 'Slow motion  ' : '') + (hold ? 'Power ' + Math.round(100*Math.min((now-hold)/1200,1)) + '%' : 'Curve ' + (spin > 0 ? 'right' : spin < 0 ? 'left' : 'none'));
-    requestAnimationFrame(loop);
+    raf = requestAnimationFrame(loop);
   }
 }
