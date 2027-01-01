@@ -78,6 +78,7 @@ const V = (() => {
     scene.add(g); return g;
   }
   function init(canvas) {
+    R?.dispose(); man = manOf = null; pinMeshes = []; lastZ = thrown = 0;
     R = renderer(canvas,960,600); scene = new THREE.Scene(); scene.background = new THREE.Color('#0b1020'); scene.fog = new THREE.Fog('#0b1020',14,40);
     cam = new THREE.PerspectiveCamera(45,1.6,.05,80); sun = lights(scene,.55);
     add(scene, box(1.06,.1,22), mat('#ffffff',{map:wood(),roughness:.16,metalness:.1}), 0,-.05,-8.5);
