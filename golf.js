@@ -6,11 +6,12 @@ function newGolf() {
     {par:3, pin:[0,-120], sand:[[-11,-112,7]], water:[]},
     {par:4, pin:[14,-270], sand:[[2,-255,9],[28,-272,7]], water:[[-18,-150,16]]},
     {par:4, pin:[-20,-300], sand:[[-6,-292,8]], water:[[6,-190,20]]}];
+  let marker, trail = [], card = [[],[]], swung = 9, power = 0, frame = 0;
   let R, scene, cam, land, P, man, ballMesh, line, hud, msg, level = .1;
   let hole = 0, turn = 0, strokes = 0, totals = [0,0], aim = 0, b, from, moving = false, done = false, wait = 0, last = 0, wind;
   const H = () => HOLES[hole], far = () => Math.hypot(H().pin[0]-b.x, H().pin[1]-b.z);
   const inside = list => list.some(([x,z,r]) => Math.hypot(b.x-x, b.z-z) < r);
-  const lie = () => far() < 14 ? 'green' : inside(H().sand) ? 'sand' : Math.abs(b.x - H().pin[0]*b.z/H().pin[1]) > 20 ? 'rough' : 'fairway';
+  const lie = () => inside(H().sand) ? 'sand' : far() < 14 ? 'green' : Math.abs(b.x - H().pin[0]*b.z/H().pin[1]) > 20 ? 'rough' : 'fairway';
   const club = () => lie() === 'green' ? ['Putter',0] : far() > 140 ? ['Driver',200] : far() > 65 ? ['Iron',130] : ['Wedge',65];
   const reach = () => club()[1] * ({sand:.55, rough:.8}[lie()] || 1);
   function add(geo, color, x=0, y=0, z=0) {
@@ -40,25 +41,33 @@ function newGolf() {
     cam = new THREE.PerspectiveCamera(50,1.6,.1,900); V.lights(scene,.8);
     ballMesh = new THREE.Mesh(new THREE.SphereGeometry(.12,20,16), new THREE.MeshStandardMaterial({color:'#fff'})); scene.add(ballMesh);
     line = new THREE.Mesh(new THREE.BoxGeometry(.06,.02,5), new THREE.MeshBasicMaterial({color:'#ffd23f'})); scene.add(line);
+    marker = new THREE.Mesh(new THREE.TorusGeometry(1.4,.18,8,32), new THREE.MeshBasicMaterial({color:'#ff2d55'})); marker.rotation.x = Math.PI/2; marker.visible = false; scene.add(marker);
+    trail = [...Array(14)].map((_,i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(.1,8,6), new THREE.MeshBasicMaterial({color:'#ffffff', transparent:true, opacity:.7-i*.045})); scene.add(m); return m; });
     build(); tee(); requestAnimationFrame(loop);
   }
   function tee() {
     strokes = 0; b = {x:0,y:0,z:0,vx:0,vy:0,vz:0};
     wind = [Math.round(Math.random()*8-4), Math.round(Math.random()*6-3)];
     if (man) scene.remove(man); man = V.person(P[turn]); scene.add(man);
+    const club3d = new THREE.Group(), metal = new THREE.MeshStandardMaterial({color:'#cfd6dd', metalness:.8, roughness:.25});
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.018,.018,.75,8), metal); shaft.position.y = -.88;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(.2,.08,.1), metal); head.position.set(.05,-1.26,0);
+    club3d.add(shaft, head); man.userData.arm.add(club3d);
     ready(`${P[turn].name} tees off.`);
   }
   function ready(text) {
-    moving = false; wait = 1.5; b.vx = b.vy = b.vz = b.y = 0;
+    moving = false; wait = 1.5; if (marker) marker.visible = false; b.vx = b.vy = b.vz = b.y = 0;
     aim = Math.atan2(H().pin[0]-b.x, b.z-H().pin[1]);
-    msg.textContent = `${text} Hole ${hole+1}, par ${H().par}. Strokes ${strokes}. ${P.map((p,i) => p.name + ' ' + totals[i]).join(', ')}.`;
+    msg.textContent = [text, `Hole ${hole+1}, par ${H().par}. Strokes ${strokes}.`, `Totals: ${P.map((p,i) => p.name + ' ' + totals[i]).join(', ')}.`].filter(Boolean).join(' ');
   }
-  function hit(power) {
+  function hit(strength) {
     if (moving || done) return;
+    power = strength; swung = 0;
     const dx = Math.sin(aim), dz = -Math.cos(aim);
     from = {x:b.x, z:b.z};
     if (club()[0] === 'Putter') { b.vx = dx*power*12; b.vz = dz*power*12; }
-    else { const c = reach()*power, T = 1.5 + c/70; b.vx = dx*c/T; b.vz = dz*c/T; b.vy = 4.9*T; b.y = .01; }
+    else { const c = reach()*power, T = 1.5 + c/70; b.vx = dx*c/T; b.vz = dz*c/T; b.vy = 4.9*T; b.y = .01;
+      marker.position.set(b.x + b.vx*T + wind[0]*.175*T*T, .1, b.z + b.vz*T - wind[1]*.175*T*T); marker.visible = true; }
     strokes++; moving = true; SFX.play('racket');
   }
   function act(i, m) {
@@ -67,13 +76,13 @@ function newGolf() {
     if (m.t === 'throw') hit(Math.max(.05, Math.min(1, m.power)));
   }
   function holed(sunk) {
-    totals[turn] += strokes; SFX.play(sunk ? 'cheer' : 'bounce');
+    totals[turn] += strokes; card[turn][hole] = strokes; SFX.play(sunk ? 'cheer' : 'bounce');
     const d = strokes - H().par;
     const word = !sunk ? 'Stroke limit.' : strokes === 1 ? 'Hole in one!' : ({'-2':'Eagle!','-1':'Birdie!',0:'Par.',1:'Bogey.',2:'Double bogey.'}[d] || `${strokes} strokes.`);
     if (++turn === P.length) { turn = 0; hole++; if (hole < HOLES.length) build(); }
     if (hole === HOLES.length) {
       done = true; moving = false; SFX.play('win');
-      msg.textContent = `${word} Final: ${P.map((p,i) => p.name + ' ' + totals[i]).join(', ')}. Lowest score wins.`; gameOver(msg.textContent); return;
+      msg.textContent = `${word} Scorecard: ${P.map((p,i) => `${p.name} ${card[i].join(' + ')} = ${totals[i]}`).join('; ')}. Lowest score wins.`; gameOver(msg.textContent); return;
     }
     tee(); msg.textContent = word + ' ' + msg.textContent;
   }
@@ -116,12 +125,20 @@ function newGolf() {
     ballMesh.position.set(b.x, b.y+.12, b.z);
     line.visible = !moving && !done; line.position.set(b.x+dx*4, .06, b.z+dz*4); line.rotation.y = -aim;
     if (!moving) { man.position.set(b.x - .9*Math.cos(aim), 0, b.z - .9*Math.sin(aim)); man.rotation.y = Math.PI/2 - aim; }
-    man.userData.arm.rotation.x = moving ? 2.2 : -.2;
-    const back = putt ? 4 : 8;
-    cam.position.lerp(new THREE.Vector3(b.x - dx*back, (putt ? 2.2 : 3.5) + b.y*.6, b.z - dz*back), .08);
-    cam.lookAt(b.x + dx*8, b.y*.8, b.z + dz*8);
-    hud.textContent = done ? '' : `${club()[0]}. ${Math.round(far())} m to the hole. Lie: ${lie()}. Wind: ${Math.abs(wind[0])} ${wind[0] < 0 ? 'left' : 'right'}, ${Math.abs(wind[1])} ${wind[1] < 0 ? 'against' : 'behind'}.`;
+    const held = !moving && window.charging ? Math.min(1, (performance.now()-window.charging)/1200) : 0;
+    swung += dt;
+    const arm = man.userData.arm;
+    arm.rotation.x = -.45;
+    arm.rotation.z = held ? -2.3*held : swung < .35 ? -2.3*power + (2.3*power + 2.2)*(swung/.35) : moving ? 2.2 : 0;
+    const meter = document.getElementById('meter'); meter.hidden = !held; meter.firstElementChild.style.width = held*100 + '%';
+    const back = moving ? (putt ? 4 : 11) : putt ? 4 : 8;
+    cam.position.lerp(new THREE.Vector3(b.x - dx*back, (putt ? 2.2 : 3.5) + b.y*.8, b.z - dz*back), moving ? .12 : .08);
+    cam.lookAt(b.x + (moving ? 0 : dx*8), b.y, b.z + (moving ? 0 : dz*8));
+    ballMesh.scale.setScalar(Math.max(1, cam.position.distanceTo(ballMesh.position)/9));
+    if (frame++ % 3 === 0) for (let i=trail.length-1;i>=0;i--) trail[i].position.copy(i ? trail[i-1].position : ballMesh.position);
+    trail.forEach(m => m.visible = moving && b.y > .5);
+    hud.textContent = done ? '' : `${moving ? 'Power ' + Math.round(power*100) + '%. ' : ''}${club()[0]}. ${Math.round(far())} m to the hole. Lie: ${lie()}. Wind: ${Math.abs(wind[0])} ${wind[0] < 0 ? 'left' : 'right'}, ${Math.abs(wind[1])} ${wind[1] < 0 ? 'against' : 'behind'}.`;
     R.render(scene,cam); requestAnimationFrame(loop);
   }
-  return {stop() { stopped = true; R?.dispose(); R?.forceContextLoss(); }, start, act};
+  return {stop() { stopped = true; document.getElementById('meter').hidden = true; R?.dispose(); R?.forceContextLoss(); }, start, act};
 }
