@@ -1,5 +1,7 @@
 // 3D boxing: swing to punch, move buttons to dodge, hold still to guard.
-const Boxing = (() => {
+let Boxing;
+function newBoxing() {
+  let stopped = false;
   let R, scene, cam, F, ref, hud, msg, level = .1, round = 1, clock = 45, rest = 2, done = false, last = 0;
   function add(geo, color, x=0, y=0, z=0) {
     const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({color, roughness:.7}));
@@ -48,7 +50,7 @@ const Boxing = (() => {
     if (++o.downs === 3) return finish(`Knockout! ${a.name} wins.`);
     o.down = 3; msg.textContent = `${o.name} is down!`;
   }
-  function finish(text) { done = true; msg.textContent = text; SFX.play('win'); }
+  function finish(text) { done = true; msg.textContent = text; gameOver(msg.textContent); SFX.play('win'); }
   function step(dt) {
     if (rest > 0) { if ((rest -= dt) <= 0) { SFX.play('racket'); msg.textContent = 'Fight!'; } return; }
     const counting = F.some(f => f.down > 0);
@@ -67,6 +69,7 @@ const Boxing = (() => {
     }
   }
   function loop(now) {
+    if (stopped) return;
     const dt = Math.min((now - (last || now))/1000, .05); last = now;
     if (!done) step(dt);
     F.forEach((a,i) => {
@@ -78,5 +81,5 @@ const Boxing = (() => {
     hud.textContent = `Round ${round}  ${Math.max(0, Math.ceil(clock))}s  |  ` + F.map(f => `${f.name}: health ${Math.ceil(f.hp)}, stamina ${Math.round(f.sta)}`).join('  |  ');
     R.render(scene,cam); requestAnimationFrame(loop);
   }
-  return {start, act};
-})();
+  return {stop() { stopped = true; R?.dispose(); R?.forceContextLoss(); }, start, act};
+}
