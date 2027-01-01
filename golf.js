@@ -1,5 +1,7 @@
 // 3D golf on three original holes. Forward is -z, distances are in metres.
-const Golf = (() => {
+let Golf;
+function newGolf() {
+  let stopped = false;
   const HOLES = [
     {par:3, pin:[0,-120], sand:[[-11,-112,7]], water:[]},
     {par:4, pin:[14,-270], sand:[[2,-255,9],[28,-272,7]], water:[[-18,-150,16]]},
@@ -71,7 +73,7 @@ const Golf = (() => {
     if (++turn === P.length) { turn = 0; hole++; if (hole < HOLES.length) build(); }
     if (hole === HOLES.length) {
       done = true; moving = false; SFX.play('win');
-      msg.textContent = `${word} Final: ${P.map((p,i) => p.name + ' ' + totals[i]).join(', ')}. Lowest score wins.`; return;
+      msg.textContent = `${word} Final: ${P.map((p,i) => p.name + ' ' + totals[i]).join(', ')}. Lowest score wins.`; gameOver(msg.textContent); return;
     }
     tee(); msg.textContent = word + ' ' + msg.textContent;
   }
@@ -104,6 +106,7 @@ const Golf = (() => {
     hit(Math.min(1, (putt ? Math.sqrt(4.4*(far()+.6))/12 : (far()-4)/reach()) * (1 + e()*.8)));
   }
   function loop(now) {
+    if (stopped) return;
     const dt = Math.min((now - (last || now))/1000, .05); last = now;
     if (!done) {
       if (moving) for (let i=0;i<4 && moving;i++) step(dt/4);
@@ -120,5 +123,5 @@ const Golf = (() => {
     hud.textContent = done ? '' : `${club()[0]}. ${Math.round(far())} m to the hole. Lie: ${lie()}. Wind: ${Math.abs(wind[0])} ${wind[0] < 0 ? 'left' : 'right'}, ${Math.abs(wind[1])} ${wind[1] < 0 ? 'against' : 'behind'}.`;
     R.render(scene,cam); requestAnimationFrame(loop);
   }
-  return {start, act};
-})();
+  return {stop() { stopped = true; R?.dispose(); R?.forceContextLoss(); }, start, act};
+}
