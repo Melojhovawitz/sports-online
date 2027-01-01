@@ -48,7 +48,7 @@ function phone() {
 function host() {
   const cv = $('c');
   const code = Array.from({length:5}, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random()*31|0]).join('');
-  let players = [], turn = 0, pins = [], ball = null, aim = 0, spin = 0, hold = 0, friend = null, inbox = [], started = false, tennis = false, over = false, pads = 0;
+  let players = [], turn = 0, pins = [], ball = null, aim = 0, spin = 0, hold = 0, friend = null, inbox = [], started = false, tennis = false, ballpark = false, over = false, pads = 0;
 
   // Character: saved in this browser
   const opts = {style:['Short','Long','Spiky','Bun','Bald'], head:['Round','Egg','Cube','Can'], body:['Capsule','Box','Round','Cone'], hat:['None','Cap','Top hat','Crown'], glasses:['None','Round','Shades'], shape:V.SHAPES, spot:V.SPOTS};
@@ -106,13 +106,18 @@ function host() {
   $('local').onclick = () => play([{...look(), type:'local'}, {name:'Player 2', skin:'#e8b48f', hair:'#111111', shirt:'#2a9d8f', style:'3', type:'local'}]);
 
   function play(list) {
-    if (started || $('sport').value !== 'Tennis') return begin(list);
-    started = tennis = true;
+    const sport = $('sport').value;
+    if (started || sport === 'Bowling') return begin(list);
+    started = true; tennis = sport === 'Tennis'; ballpark = sport === 'Baseball';
     players = list.map(p => ({...p, name: p.name || 'Player 1'}));
     $('menu').hidden = true; $('game').hidden = false;
-    Tennis.start(cv, players, +$('level').value, $('hud'), $('msg'));
+    (ballpark ? Baseball : Tennis).start(cv, players, +$('level').value, $('hud'), $('msg'));
   }
   addEventListener('keydown', e => { if (tennis && !e.repeat && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); Tennis.swing(e.code === 'Enter' && players[1].type === 'local' ? 1 : 0); } });
+  addEventListener('keydown', e => {
+    const k = {Space:[.9,0], Enter:[.3,0], KeyA:[.9,-1], KeyD:[.9,1]}[e.code];
+    if (ballpark && k && !e.repeat) { e.preventDefault(); Baseball.act(null, ...k); }
+  });
   addEventListener('pointerdown', () => SFX.unlock());
   addEventListener('click', e => e.target.tagName === 'BUTTON' && SFX.play('click'));
   $('volume').oninput = () => SFX.volume(+$('volume').value);
@@ -143,6 +148,7 @@ function host() {
     roll({x:aim, v:7.5, s:0});
   }
   function input(m, i = 0) {
+    if (ballpark) { if (m.t === 'throw') Baseball.act(pads > 1 ? i : null, clamp(m.power,0,1), clamp(m.spin,-1,1)); return; }
     if (tennis) { if (m.t === 'throw') Tennis.swing(players[i]?.type === 'local' ? i : 0, clamp(m.power,0,1), clamp(m.spin,-1,1)); return; }
     if (!started || over || ball || cur().type !== 'local') return;
     if (m.t === 'move') aim = clamp(aim + Math.sign(m.d)*.05, -.45, .45);
@@ -160,7 +166,7 @@ function host() {
   }
 
   addEventListener('keydown', e => {
-    if (!started || tennis) return;
+    if (!started || tennis || ballpark) return;
     if (e.code === 'Space') e.preventDefault();
     if (ball || over || cur().type !== 'local') return;
     if (e.code === 'ArrowLeft') input({t:'move', d:-1});
