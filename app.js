@@ -32,6 +32,9 @@ function phone() {
   const send = m => conn && conn.open && conn.send(m);
   $('left').onclick = () => send({t:'move', d:-1});
   $('right').onclick = () => send({t:'move', d:1});
+  const block = $('padblock');
+  block.onpointerdown = e => { block.setPointerCapture(e.pointerId); send({t:'block', on:true}); };
+  block.onpointerup = block.onpointercancel = () => send({t:'block', on:false});
   const sw = $('swing');
   sw.oncontextmenu = e => e.preventDefault();
   sw.onpointerdown = e => { sw.setPointerCapture(e.pointerId); t0 = Date.now(); peak = 0; tilt0 = tilt; };
@@ -88,7 +91,7 @@ function host() {
           const list = [{...me, type:'local'}, {...them, type:'remote'}];
           startFriend(c, list);
         } else if (m.t === 'roll') inbox.push(m);
-        else if (m.t === 'in' && online && m.m) input({t:String(m.m.t), d:clamp(m.m.d,-1,1), power:clamp(m.m.power,0,1), spin:clamp(m.m.spin,-1,1)}, 1, true);
+        else if (m.t === 'in' && online && m.m) input({t:String(m.m.t), d:clamp(m.m.d,-1,1), power:clamp(m.m.power,0,1), spin:clamp(m.m.spin,-1,1), on:!!m.m.on}, 1, true);
       });
       c.on('close', () => { friend = null; $('again').hidden = true; $('msg').textContent = 'Your friend left. Press Menu.'; });
     } else c.on('open', () => c.close());
@@ -134,7 +137,9 @@ function host() {
     if (e.code === 'Space') { e.preventDefault(); pressed = performance.now(); }
     const k = {ArrowLeft:{t:'move',d:-1}, ArrowRight:{t:'move',d:1}, KeyA:{t:'throw',power:.9,spin:-1}, KeyD:{t:'throw',power:.9,spin:1}}[e.code];
     if (k) input(k);
+    if (e.code === 'ArrowDown') input({t:'block', on:true});
   });
+  addEventListener('keyup', e => { if (watching && e.code === 'ArrowDown') input({t:'block', on:false}); });
   addEventListener('keyup', e => {
     if (watching && e.code === 'Space' && pressed) { input({t:'throw', power:Math.min(1,(performance.now()-pressed)/1200), spin:0}); pressed = 0; }
   });
@@ -196,13 +201,22 @@ function host() {
   addEventListener('keyup', e => {
     if (golf && e.code === 'Space' && swingStart) { window.charging = 0; Golf.act(online ? 0 : null, {t:'throw', power:(performance.now()-swingStart)/1200}); swingStart = 0; }
   });
-  addEventListener('keydown', e => {
+  let punchStart = [0,0];
+  function boxKey(e, down) {
     if (!boxing || e.repeat) return;
     const two = players[1].type === 'local';
-    const k = {Space:[0,{t:'throw',power:.7}], ArrowLeft:[0,{t:'move',d:-1}], ArrowRight:[0,{t:'move',d:1}],
-      ...(two && {Enter:[1,{t:'throw',power:.7}], KeyA:[1,{t:'move',d:-1}], KeyD:[1,{t:'move',d:1}]})}[e.code];
-    if (k) { e.preventDefault(); Boxing.act(...k); }
-  });
+    const k = {Space:[0,'punch'], ArrowDown:[0,'block'], ArrowLeft:[0,-1], ArrowRight:[0,1], ...(two && {Enter:[1,'punch'], KeyS:[1,'block'], KeyA:[1,-1], KeyD:[1,1]})}[e.code];
+    if (!k) return;
+    e.preventDefault();
+    const [i, what] = k;
+    if (what === 'punch') {
+      if (down) punchStart[i] = performance.now();
+      else if (punchStart[i]) { Boxing.act(i, {t:'throw', power:(performance.now()-punchStart[i])/700}); punchStart[i] = 0; }
+    } else if (what === 'block') Boxing.act(i, {t:'block', on:down});
+    else if (down) Boxing.act(i, {t:'move', d:what});
+  }
+  addEventListener('keydown', e => boxKey(e, true));
+  addEventListener('keyup', e => boxKey(e, false));
   addEventListener('pointerdown', () => SFX.unlock());
   addEventListener('click', e => e.target.tagName === 'BUTTON' && SFX.play('click'));
   $('volume').oninput = () => SFX.volume(+$('volume').value);
