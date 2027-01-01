@@ -1,5 +1,7 @@
 // 3D baseball: you pitch and bat, fielding and running are automatic.
-const Baseball = (() => {
+let Baseball;
+function newBaseball() {
+  let stopped = false;
   let R, scene, cam, ballMesh, P, men, fielders, marks, hud, msg, level = .1, last = 0;
   let half = 0, runs = [0,0], balls = 0, strikes = 0, outs = 0, bases = [0,0,0], phase = 'wait', t = 0, shot, done = false;
   const bat = () => half%2, arm = () => 1-half%2, inning = () => Math.floor(half/2)+1;
@@ -78,7 +80,7 @@ const Baseball = (() => {
     const walkoff = half%2 === 1 && inning() >= 3 && runs[1] > runs[0];
     if (walkoff || half >= 6) {
       done = true; SFX.play('win');
-      msg.textContent = (runs[0] === runs[1] ? 'Tie game' : `${P[runs[0] > runs[1] ? 0 : 1].name} wins`) + `, ${runs[0]} to ${runs[1]}!`;
+      msg.textContent = (runs[0] === runs[1] ? 'Tie game' : `${P[runs[0] > runs[1] ? 0 : 1].name} wins`) + `, ${runs[0]} to ${runs[1]}!`; gameOver(msg.textContent);
       return;
     }
     reset(); say(text);
@@ -136,11 +138,12 @@ const Baseball = (() => {
     cam.position.lerp(want, .08); cam.lookAt(look);
   }
   function loop(now) {
+    if (stopped) return;
     const real = Math.min((now - (last || now))/1000, .05); last = now;
     if (!done) step(phase === 'fly' && shot.homer ? real*.55 : real);
     draw();
     hud.textContent = done ? '' : phase === 'wait' ? `${P[arm()].name} pitches` : phase === 'pitch' ? `${P[bat()].name}, swing!` : '';
     R.render(scene,cam); requestAnimationFrame(loop);
   }
-  return {start, act};
-})();
+  return {stop() { stopped = true; R?.dispose(); R?.forceContextLoss(); }, start, act};
+}
