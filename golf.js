@@ -60,7 +60,7 @@ const Golf = (() => {
     strokes++; moving = true; SFX.play('racket');
   }
   function act(i, m) {
-    if (!P || done || moving || P[turn].type === 'bot' || (i != null && P[1]?.type === 'local' && i !== turn)) return;
+    if (!P || done || moving || P[turn].type === 'bot' || (i != null && P[1] && P[1].type !== 'bot' && i !== turn)) return;
     if (m.t === 'move') aim += Math.sign(m.d) * (club()[0] === 'Putter' ? .012 : .035);
     if (m.t === 'throw') hit(Math.max(.05, Math.min(1, m.power)));
   }
