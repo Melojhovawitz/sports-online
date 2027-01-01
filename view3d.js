@@ -62,7 +62,7 @@ const V = (() => {
     return p => { if (man) { s.remove(man); man.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); } s.add(man = person(p)); };
   }
 
-  let R, scene, cam, sun, orb, man, manOf, pinMeshes = [], lastZ = 0, thrown = 0;
+  let arrow, R, scene, cam, sun, orb, man, manOf, pinMeshes = [], lastZ = 0, thrown = 0;
   function wood() {
     const c = document.createElement('canvas'); c.width = 512; c.height = 1024; const g = c.getContext('2d');
     for (let i=0;i<32;i++) { g.fillStyle = `hsl(${30+Math.random()*6},55%,${52+Math.random()*12}%)`; g.fillRect(i*16,0,15.5,1024);
@@ -79,8 +79,8 @@ const V = (() => {
   }
   function init(canvas) {
     R?.dispose(); man = manOf = null; pinMeshes = []; lastZ = thrown = 0;
-    R = renderer(canvas,960,600); scene = new THREE.Scene(); scene.background = new THREE.Color('#0b1020'); scene.fog = new THREE.Fog('#0b1020',14,40);
-    cam = new THREE.PerspectiveCamera(45,1.6,.05,80); sun = lights(scene,.55);
+    R = renderer(canvas,960,600); scene = new THREE.Scene(); scene.background = new THREE.Color('#bfe6ff'); scene.fog = new THREE.Fog('#bfe6ff',22,60);
+    cam = new THREE.PerspectiveCamera(45,1.6,.05,80); sun = lights(scene,1);
     add(scene, box(1.06,.1,22), mat('#ffffff',{map:wood(),roughness:.16,metalness:.1}), 0,-.05,-8.5);
     [-1,1].forEach(s => {
       add(scene, box(.24,.04,22), '#20242c', s*.65,-.12,-8.5);
@@ -88,18 +88,21 @@ const V = (() => {
       add(scene, box(.03,.02,22), mat('#000000',{emissive: s<0 ? '#ff2d95' : '#22d3ee'}), s*.83,.08,-8.5);
       for (let i=0;i<3;i++) add(scene, box(1.06,.1,22), mat('#8a6238',{roughness:.3}), s*(1.5+i*1.25),-.06,-8.5);
     });
-    add(scene, box(9,3,.2), '#121a33', 0,1.2,-20.4);
+    add(scene, box(9,3,.2), '#2f86c8', 0,1.2,-20.4);
     add(scene, box(2,.08,.05), mat('#000',{emissive:'#ffd23f'}), 0,.85,-20.2);
     const lamp = new THREE.SpotLight('#ffffff',1.6,12,.6,.6); lamp.position.set(0,3.5,-16.5); lamp.target.position.set(0,0,-18.5); lamp.castShadow = true; lamp.shadow.mapSize.set(1024,1024); scene.add(lamp, lamp.target);
+    arrow = new THREE.Group(); scene.add(arrow);
+    for (let i=1;i<6;i++) add(arrow, new THREE.ConeGeometry(.04,.16,3), mat('#009ac7',{emissive:'#006c90'}), 0,.012,-i*.7).rotation.x = -Math.PI/2;
     orb = add(scene, ball(.108), mat('#e4572e',{roughness:.08,metalness:.35}));
     [[-.025,.1],[.025,.1],[0,.105]].forEach(([x,y],i) => add(orb, ball(.014), '#050505', x,y-.002,i===2 ? .03 : 0));
   }
   function render({pins, shot, aim, who, slow, dt}) {
-    if (manOf !== who) { if (man) scene.remove(man); man = person(manOf = who); man.rotation.y = Math.PI; man.scale.multiplyScalar(.8); scene.add(man); orb.material.color.set(who.shirt); }
+    if (manOf !== who) { if (man) scene.remove(man); man = person(manOf = who); man.rotation.y = Math.PI; man.scale.multiplyScalar(.65); scene.add(man); orb.material.color.set(who.shirt); }
     const x = shot ? shot.x : aim, z = shot ? -shot.y : 0;
     if (!shot) thrown = 0; else { thrown += dt; orb.rotation.x -= Math.abs(z-lastZ)/.108; orb.rotation.z += shot.s*dt*4; }
+    arrow.visible = !shot; arrow.position.x = aim;
     lastZ = z; orb.position.set(x, shot?.gutter ? 0 : .108, z); orb.visible = z > -19.4;
-    man.position.set((shot ? man.position.x : aim - .34), 0, .12);
+    man.position.set((shot ? man.position.x : aim - .68), 0, .35);
     man.userData.arm.rotation.x = shot ? Math.min(thrown*6,2.2) : -.35;
     pins.forEach((p,i) => {
       let m = pinMeshes[i] || (pinMeshes[i] = makePin());
@@ -108,7 +111,7 @@ const V = (() => {
       if (p.down) { if (!u.dir) u.dir = new THREE.Vector3(-(p.vy||.1), 0, -(p.vx||0)).normalize(); u.fall = Math.min(1.5, u.fall + dt*(1+u.fall*6)); m.quaternion.setFromAxisAngle(u.dir, u.fall); }
       m.position.set(p.x, Math.sin(u.fall)*.05, -p.y);
     });
-    const want = slow ? new THREE.Vector3(1.15,.7,-15.6) : new THREE.Vector3(shot ? x*.4 : aim*.5, 1.45, shot ? Math.min(2.6, z+3) : 2.6);
+    const want = slow ? new THREE.Vector3(1.15,.7,-15.6) : new THREE.Vector3(shot ? x*.4 : aim*.5, 2.15, shot ? Math.min(3.4, z+3.6) : 3.4);
     cam.position.lerp(want, 1 - Math.exp(-dt*(slow ? 7 : 9)));
     cam.lookAt(0, .15, slow ? -18.4 : Math.min(-9, z-5));
     R.render(scene,cam);
