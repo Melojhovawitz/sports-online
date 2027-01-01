@@ -222,7 +222,7 @@ function host() {
   function ready() {
     aim = 0; spin = 0; ball = null;
     const p = cur();
-    $('msg').textContent = `${p.name}, frame ${p.frames.length}` + (p.type === 'remote' ? ' (waiting for your friend)' : '');
+    $('msg').textContent = `${p.name}’s turn, frame ${p.frames.length}.` + (p.type === 'remote' ? ' (waiting for your friend)' : '');
     table();
     if (p.type === 'bot') { const g = game; setTimeout(() => g === game && botRoll(), 1200); }
   }
@@ -244,14 +244,15 @@ function host() {
     if (m.t === 'throw') fire(clamp(m.power,0,1), clamp(m.spin,-1,1));
   }
   function fire(power, s) {
-    const r = {t:'roll', x:aim, v:5 + 4*power, s};
+    const drift = (Math.random()-.5)*.05 + Math.max(0, power-.85) * (Math.random() < .5 ? -1.4 : 1.4);
+    const r = {t:'roll', x:aim, v:5 + 4*power, s, d:drift};
     if (friend?.open) friend.send(r);
     roll(r);
   }
   function roll(r) {
     SFX.play('roll');
     aim = clamp(r.x,-.45,.45);
-    ball = {x:aim, y:0, vx:0, vy:clamp(r.v,5,9), s:clamp(r.s,-1,1), t:0, gutter:false};
+    ball = {x:aim, y:0, vx:clamp(r.d,-.25,.25), vy:clamp(r.v,5,9), s:clamp(r.s,-1,1), t:0, gutter:false};
   }
 
   addEventListener('keydown', e => {
@@ -279,7 +280,7 @@ function host() {
     b.x += nx*push; b.y += ny*push;
     const rel = (a.vx-b.vx)*nx + (a.vy-b.vy)*ny;
     if (rel <= 0) return;
-    const j = 1.7*rel/(1/ma + 1/mb);
+    const j = 1.6*rel/(1/ma + 1/mb);
     a.vx -= j*nx/ma; a.vy -= j*ny/ma; b.vx += j*nx/mb; b.vy += j*ny/mb;
     return rel;
   }
@@ -290,11 +291,11 @@ function host() {
     if (!b.gutter && Math.abs(b.x) > .53) { b.gutter = true; b.vx = 0; b.x = b.x < 0 ? -.65 : .65; }
     const live = pins.filter(p => !p.gone);
     for (const p of live) {
-      if (!b.gutter && b.y < 19.3) if (hit(b, p, .108, .06, 6, 1.5) > .3) SFX.play('pin');
+      if (!b.gutter && b.y < 19.3) if (hit(b, p, .108, .06, 5, 1.5) > .3) SFX.play('pin');
     }
-    for (let i=0;i<live.length;i++) for (let j=i+1;j<live.length;j++) if (hit(live[i], live[j], .075, .075, 1.5, 1.5) > .3) SFX.play('pin');
+    for (let i=0;i<live.length;i++) for (let j=i+1;j<live.length;j++) if (hit(live[i], live[j], .068, .068, 1.5, 1.5) > .3) SFX.play('pin');
     for (const p of live) {
-      p.x += p.vx*dt; p.y += p.vy*dt; p.vx *= .992; p.vy *= .992;
+      p.x += p.vx*dt; p.y += p.vy*dt; p.vx *= .99; p.vy *= .99;
       if (p.vx*p.vx + p.vy*p.vy > .06) p.down = true;
       if (Math.abs(p.x) > .75 || p.y > 19.4) { p.gone = true; p.down = true; }
     }
@@ -307,7 +308,7 @@ function host() {
     f.push(before - left.length);
     left.forEach(q => { q.vx = q.vy = 0; });
     const done = n < 10 ? f.length === 2 || f[0] === 10 : f.length === 3 || (f.length === 2 && f[0]+f[1] < 10);
-    const word = !left.length ? (f.length === 1 || f[f.length-2] === 10 ? 'Strike!' : 'Spare!') : `${before-left.length} pins`;
+    const word = !left.length ? (f.length === 1 || f[f.length-2] === 10 ? `STRIKE by ${p.name}!` : `Spare by ${p.name}!`) : ball.gutter && before === left.length ? `${p.name} threw a gutter ball.` : `${p.name} knocked down ${before-left.length}.`;
     if (!left.length) SFX.play('cheer');
     if (done) {
       if (n < 10) p.frames.push([]); else p.over = true;
@@ -324,33 +325,28 @@ function host() {
     ready();
     $('msg').textContent = word + ' ' + $('msg').textContent;
   }
-  function score(frames) {
-    const r = frames.flat(); let i = 0, total = 0;
-    for (let f=0; f<10 && i<r.length; f++) {
-      const strike = r[i] === 10, two = r[i] + (r[i+1]||0);
-      total += strike || two === 10 ? 10 + (strike ? (r[i+1]||0) : 0) + (r[i+2]||0) : two;
-      i += strike ? 1 : 2;
-    }
-    return total;
-  }
+  const score = frames => bowlSheet(frames).total;
   function table() {
-    $('scores').replaceChildren(...players.map(p => {
-      const d = document.createElement('div');
-      d.textContent = `${p.name}: ${score(p.frames)}   [ ${p.frames.filter(f => f.length).map(f => f.join(' ')).join(' | ')} ]`;
-      return d;
-    }));
+    const t = document.createElement('table'); t.className = 'sheet';
+    const row = (cells, tag='td') => { const tr = t.insertRow(); cells.forEach(c => { const td = document.createElement(tag); td.textContent = c; tr.append(td); }); };
+    row(['', 1,2,3,4,5,6,7,8,9,10], 'th');
+    players.forEach(p => { const sh = bowlSheet(p.frames); row([p.name, ...sh.marks]); row(['Total', ...Array.from({length:10}, (_,i) => sh.totals[i] ?? '')]); });
+    $('scores').replaceChildren(t);
   }
-
   let last = 0, acc = 0;
   function loop(now) {
     const dt = Math.min((now - (last || now))/1000, .05); last = now;
     if (!ball && !over && cur().type === 'remote' && inbox.length) roll(inbox.shift());
-    const slow = !!ball && !ball.gutter && ball.y > 16 && ball.y < 19.6;
-    const pace = slow ? .22 : 1;
+    const slow = !!ball && !ball.gutter && ball.y > 16.8 && ball.y < 18.8;
+    const pace = slow ? .4 : 1;
     acc += dt*pace;
     while (acc >= 1/240) {
       acc -= 1/240;
-      if (ball) { step(1/240); if (ball.t > 18/ball.vy + 2) finish(); }
+      if (ball) {
+        step(1/240);
+        const settled = ball.y > 19.5 && pins.every(p => p.gone || p.vx*p.vx + p.vy*p.vy < .02);
+        if (settled || ball.t > 19.6/ball.vy + 1.5) finish();
+      }
     }
     V.render({pins, shot:ball, aim, who:cur(), slow, dt:dt*pace});
     $('hud').textContent = (slow ? 'Slow motion  ' : '') + (hold ? 'Power ' + Math.round(100*Math.min((now-hold)/1200,1)) + '%' : 'Curve ' + (spin > 0 ? 'right' : spin < 0 ? 'left' : 'none'));
