@@ -112,5 +112,5 @@ const V = (() => {
     cam.lookAt(0, .15, slow ? -18.4 : Math.min(-9, z-5));
     R.render(scene,cam);
   }
-  return {init, render, preview, SHAPES:Object.keys(SHAPES), SPOTS:Object.keys(SPOTS)};
+  return {init, render, preview, person, renderer, lights, SHAPES:Object.keys(SHAPES), SPOTS:Object.keys(SPOTS)};
 })();
