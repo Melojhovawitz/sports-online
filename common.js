@@ -30,7 +30,7 @@
   });
   $('tl').onclick = () => send({t:'move', d:-1});
   $('tr').onclick = () => send({t:'move', d:1});
-  for (const el of [$('c'), $('feed')]) {   // drag sideways to aim
+  for (const el of [$('view')]) {   // drag sideways to aim
     let x = null;
     el.onpointerdown = e => x = e.clientX;
     el.onpointerup = el.onpointercancel = () => x = null;
