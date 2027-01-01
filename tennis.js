@@ -1,5 +1,7 @@
 // 3D tennis: players run on their own, you time the swing.
-const Tennis = (() => {
+let Tennis;
+function newTennis() {
+  let stopped = false;
   let R, scene, cam, ballMesh, P, points = [0,0], games = [0,0], server = 0, level = .1, hud, msg, b = null, wait = 1, done = false, last = 0;
   const other = i => 1-i, side = i => i ? -1 : 1;
   function flat(w, d, color, x=0, y=0, z=0, h=.02) {
@@ -43,7 +45,7 @@ const Tennis = (() => {
     b = null; wait = 1.6; points[w]++; SFX.play('cheer');
     if (points[w] >= 4 && points[w]-points[other(w)] >= 2) {
       games[w]++; points = [0,0]; server = other(server);
-      if (games[w] === 3) { done = true; SFX.play('win'); msg.textContent = `${P[w].name} wins the match ${games[w]} : ${games[other(w)]}!`; return; }
+      if (games[w] === 3) { done = true; SFX.play('win'); msg.textContent = `${P[w].name} wins the match ${games[w]} : ${games[other(w)]}!`; gameOver(msg.textContent); return; }
     }
     say(`Point to ${P[w].name}.`);
   }
@@ -92,6 +94,7 @@ const Tennis = (() => {
     }
   }
   function loop(now) {
+    if (stopped) return;
     const dt = Math.min((now - (last || now))/1000, .05); last = now;
     if (!done) for (let i=0;i<4;i++) step(dt/4);
     P.forEach(p => { p.swung = Math.max(0, p.swung-dt); p.man.position.set(p.x - .45*(p.z > 0 ? 1 : -1), 0, p.z); p.man.userData.arm.rotation.x = p.swung ? 2.4*(1-p.swung/.35) + .3 : .3; });
@@ -99,5 +102,5 @@ const Tennis = (() => {
     hud.textContent = !b && !done ? 'Swing to serve' : '';
     R.render(scene,cam); requestAnimationFrame(loop);
   }
-  return {start, swing};
-})();
+  return {stop() { stopped = true; R?.dispose(); R?.forceContextLoss(); }, start, swing};
+}
