@@ -189,12 +189,12 @@ function host() {
   let swingStart = 0;
   addEventListener('keydown', e => {
     if (!golf) return;
-    if (e.code === 'Space') { e.preventDefault(); swingStart ||= performance.now(); }
+    if (e.code === 'Space') { e.preventDefault(); swingStart ||= performance.now(); window.charging = swingStart; }
     if (e.code === 'ArrowLeft') Golf.act(online ? 0 : null, {t:'move', d:-1});
     if (e.code === 'ArrowRight') Golf.act(online ? 0 : null, {t:'move', d:1});
   });
   addEventListener('keyup', e => {
-    if (golf && e.code === 'Space' && swingStart) { Golf.act(online ? 0 : null, {t:'throw', power:(performance.now()-swingStart)/1200}); swingStart = 0; }
+    if (golf && e.code === 'Space' && swingStart) { window.charging = 0; Golf.act(online ? 0 : null, {t:'throw', power:(performance.now()-swingStart)/1200}); swingStart = 0; }
   });
   addEventListener('keydown', e => {
     if (!boxing || e.repeat) return;
