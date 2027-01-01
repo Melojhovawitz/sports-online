@@ -244,15 +244,14 @@ function host() {
     if (m.t === 'throw') fire(clamp(m.power,0,1), clamp(m.spin,-1,1));
   }
   function fire(power, s) {
-    const drift = (Math.random()-.5)*.05 + Math.max(0, power-.85) * (Math.random() < .5 ? -1.4 : 1.4);
-    const r = {t:'roll', x:aim, v:5 + 4*power, s, d:drift};
+    const r = {t:'roll', x:aim, v:5 + 4*power, s};
     if (friend?.open) friend.send(r);
     roll(r);
   }
   function roll(r) {
     SFX.play('roll');
     aim = clamp(r.x,-.45,.45);
-    ball = {x:aim, y:0, vx:clamp(r.d,-.25,.25), vy:clamp(r.v,5,9), s:clamp(r.s,-1,1), t:0, gutter:false};
+    ball = {x:aim, y:0, vx:0, vy:clamp(r.v,5,9), s:clamp(r.s,-1,1), t:0, gutter:false};
   }
 
   addEventListener('keydown', e => {
