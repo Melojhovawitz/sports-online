@@ -1,1 +1,46 @@
-
+// Shared hub and touch controls.
+(() => {
+  const $ = id => document.getElementById(id);
+  const touch = matchMedia('(pointer:coarse)').matches;
+  const HELP = {   // [keyboard, touch]
+    Bowling: ['← → move, A / D curve, hold Space and release to bowl', 'Drag the lane to move. Hold Bowl, slide sideways to curve, let go'],
+    Tennis: ['Space swings (Enter: player 2)', 'Tap Swing as the ball arrives. Hold longer to hit harder'],
+    Baseball: ['Space swings or throws fast, Enter throws slow, A / D curve', 'Tap to swing. Pitching: hold longer for a fastball, slide to curve'],
+    Golf: ['← → aim, hold Space and release', 'Drag to aim. Hold Swing and let go'],
+    Boxing: ['Space punches, ← → dodge (player 2: Enter, A / D)', 'Hold and release to punch, arrows dodge']
+  };
+  let held = null;
+  window.showControls = sport => {
+    $('help').textContent = HELP[sport][touch ? 1 : 0];
+    $('touch').hidden = !touch;
+    $('swing1').textContent = sport === 'Bowling' ? 'Bowl' : sport === 'Boxing' ? 'Punch' : 'Swing';
+    $('swing2').hidden = !(window.twoHere && (sport === 'Tennis' || sport === 'Boxing'));
+  };
+  const send = (m, i=0) => window.touchInput && window.touchInput(m, i);
+  [['swing1',0],['swing2',1]].forEach(([id,i]) => {
+    const b = $(id);
+    b.onpointerdown = e => { b.setPointerCapture(e.pointerId); held = {t:performance.now(), x:e.clientX}; };
+    b.onpointercancel = () => held = null;
+    b.onpointerup = e => {
+      if (!held) return;
+      send({t:'throw', power:Math.max(.15, Math.min(1, (performance.now()-held.t)/1200)), spin:Math.max(-1, Math.min(1, (e.clientX-held.x)/80))}, i);
+      held = null;
+    };
+    b.oncontextmenu = e => e.preventDefault();
+  });
+  $('tl').onclick = () => send({t:'move', d:-1});
+  $('tr').onclick = () => send({t:'move', d:1});
+  for (const el of [$('c'), $('feed')]) {   // drag sideways to aim
+    let x = null;
+    el.onpointerdown = e => x = e.clientX;
+    el.onpointerup = el.onpointercancel = () => x = null;
+    el.onpointermove = e => { if (x !== null && Math.abs(e.clientX-x) > 24) { send({t:'move', d:Math.sign(e.clientX-x)}); x = e.clientX; } };
+  }
+  const icons = {Bowling:'🎳', Tennis:'🎾', Baseball:'⚾', Golf:'⛳', Boxing:'🥊'};
+  const pick = name => { $('sport').value = name; for (const b of $('tiles').children) b.classList.toggle('on', b.dataset.s === name); };
+  for (const name in icons) {
+    const b = document.createElement('button'); b.dataset.s = name; b.innerHTML = `<span>${icons[name]}</span>${name}`;
+    b.onclick = () => pick(name); $('tiles').append(b);
+  }
+  pick('Bowling');
+})();
