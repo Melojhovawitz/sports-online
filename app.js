@@ -48,7 +48,7 @@ function phone() {
 function host() {
   const cv = $('c');
   const code = Array.from({length:5}, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random()*31|0]).join('');
-  let players = [], turn = 0, pins = [], ball = null, aim = 0, spin = 0, hold = 0, friend = null, inbox = [], started = false, over = false, pads = 0;
+  let players = [], turn = 0, pins = [], ball = null, aim = 0, spin = 0, hold = 0, friend = null, inbox = [], started = false, tennis = false, over = false, pads = 0;
 
   // Character: saved in this browser
   const opts = {style:['Short','Long','Spiky','Bun','Bald'], head:['Round','Egg','Cube','Can'], body:['Capsule','Box','Round','Cone'], hat:['None','Cap','Top hat','Crown'], glasses:['None','Round','Shades'], shape:V.SHAPES, spot:V.SPOTS};
@@ -76,8 +76,8 @@ function host() {
   peer.on('error', e => alert(e.type === 'peer-unavailable' ? 'No room with that code. Check it and try again.' : 'Connection problem: ' + e.type));
   peer.on('connection', c => {
     if (c.metadata?.role === 'pad') {
-      c.on('open', () => $('phones').textContent = ++pads + ' phone(s) connected');
-      c.on('data', input);
+      c.on('open', () => $('phones').textContent = (c.pad = pads++) + 1 + ' phone(s) connected');
+      c.on('data', m => input(m, c.pad));
       c.on('close', () => $('phones').textContent = --pads + ' phone(s) connected');
     } else if (!friend && !started) {
       friend = c;
@@ -102,9 +102,20 @@ function host() {
     });
     friend.on('close', () => $('msg').textContent = 'Your friend left. Press Menu.');
   };
-  $('solo').onclick = () => begin([{...look(), type:'local'}, {name:'Bot', skin:'#8fd0e8', hair:'#46607a', shirt:'#6a4c93', style:'2', type:'bot'}]);
-  $('local').onclick = () => begin([{...look(), type:'local'}, {name:'Player 2', skin:'#e8b48f', hair:'#111111', shirt:'#2a9d8f', style:'3', type:'local'}]);
+  $('solo').onclick = () => play([{...look(), type:'local'}, {name:'Bot', skin:'#8fd0e8', hair:'#46607a', shirt:'#6a4c93', style:'2', type:'bot'}]);
+  $('local').onclick = () => play([{...look(), type:'local'}, {name:'Player 2', skin:'#e8b48f', hair:'#111111', shirt:'#2a9d8f', style:'3', type:'local'}]);
 
+  function play(list) {
+    if (started || $('sport').value !== 'Tennis') return begin(list);
+    started = tennis = true;
+    players = list.map(p => ({...p, name: p.name || 'Player 1'}));
+    $('menu').hidden = true; $('game').hidden = false;
+    Tennis.start(cv, players, +$('level').value, $('hud'), $('msg'));
+  }
+  addEventListener('keydown', e => { if (tennis && !e.repeat && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); Tennis.swing(e.code === 'Enter' && players[1].type === 'local' ? 1 : 0); } });
+  addEventListener('pointerdown', () => SFX.unlock());
+  addEventListener('click', e => e.target.tagName === 'BUTTON' && SFX.play('click'));
+  $('volume').oninput = () => SFX.volume(+$('volume').value);
   function begin(list) {
     if (started) return;
     started = true;
@@ -131,7 +142,8 @@ function host() {
     aim = clamp(target + (Math.random()-.5)*2*err, -.45, .45);
     roll({x:aim, v:7.5, s:0});
   }
-  function input(m) {
+  function input(m, i = 0) {
+    if (tennis) { if (m.t === 'throw') Tennis.swing(players[i]?.type === 'local' ? i : 0, clamp(m.power,0,1), clamp(m.spin,-1,1)); return; }
     if (!started || over || ball || cur().type !== 'local') return;
     if (m.t === 'move') aim = clamp(aim + Math.sign(m.d)*.05, -.45, .45);
     if (m.t === 'throw') fire(clamp(m.power,0,1), clamp(m.spin,-1,1));
@@ -142,12 +154,13 @@ function host() {
     roll(r);
   }
   function roll(r) {
+    SFX.play('roll');
     aim = clamp(r.x,-.45,.45);
     ball = {x:aim, y:0, vx:0, vy:clamp(r.v,5,9), s:clamp(r.s,-1,1), t:0, gutter:false};
   }
 
   addEventListener('keydown', e => {
-    if (!started) return;
+    if (!started || tennis) return;
     if (e.code === 'Space') e.preventDefault();
     if (ball || over || cur().type !== 'local') return;
     if (e.code === 'ArrowLeft') input({t:'move', d:-1});
@@ -173,6 +186,7 @@ function host() {
     if (rel <= 0) return;
     const j = 1.7*rel/(1/ma + 1/mb);
     a.vx -= j*nx/ma; a.vy -= j*ny/ma; b.vx += j*nx/mb; b.vy += j*ny/mb;
+    return rel;
   }
   function step(dt) {
     const b = ball; b.t += dt;
@@ -181,9 +195,9 @@ function host() {
     if (!b.gutter && Math.abs(b.x) > .53) { b.gutter = true; b.vx = 0; b.x = b.x < 0 ? -.65 : .65; }
     const live = pins.filter(p => !p.gone);
     for (const p of live) {
-      if (!b.gutter && b.y < 19.3) hit(b, p, .108, .06, 6, 1.5);
+      if (!b.gutter && b.y < 19.3) if (hit(b, p, .108, .06, 6, 1.5) > .3) SFX.play('pin');
     }
-    for (let i=0;i<live.length;i++) for (let j=i+1;j<live.length;j++) hit(live[i], live[j], .075, .075, 1.5, 1.5);
+    for (let i=0;i<live.length;i++) for (let j=i+1;j<live.length;j++) if (hit(live[i], live[j], .075, .075, 1.5, 1.5) > .3) SFX.play('pin');
     for (const p of live) {
       p.x += p.vx*dt; p.y += p.vy*dt; p.vx *= .992; p.vy *= .992;
       if (p.vx*p.vx + p.vy*p.vy > .06) p.down = true;
@@ -199,6 +213,7 @@ function host() {
     left.forEach(q => { q.vx = q.vy = 0; });
     const done = n < 10 ? f.length === 2 || f[0] === 10 : f.length === 3 || (f.length === 2 && f[0]+f[1] < 10);
     const word = !left.length ? (f.length === 1 || f[f.length-2] === 10 ? 'Strike!' : 'Spare!') : `${before-left.length} pins`;
+    if (!left.length) SFX.play('cheer');
     if (done) {
       if (n < 10) p.frames.push([]); else p.over = true;
       if (players.every(q => q.over)) {
