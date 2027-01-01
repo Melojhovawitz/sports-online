@@ -22,6 +22,9 @@ canvas{max-width:100%;height:auto;border-radius:16px}
 #pad button{display:block;width:90%;margin:12px auto;padding:22px;font-size:22px;touch-action:none;user-select:none;-webkit-user-select:none}
 #pad #swing{height:40vh;background:#e4572e}
 #results{position:fixed;inset:0;display:grid;place-items:center;background:#0a3a5699;padding:16px;z-index:5}
+#scores{overflow-x:auto}
+.sheet{margin:auto;border-collapse:collapse;background:#fff;font-size:13px}
+.sheet td,.sheet th{border:1px solid #9fd3ea;padding:3px 5px;min-width:26px}
 [hidden]{display:none!important}
 </style></head><body>
 <h1>Sports Online</h1>
@@ -46,4 +49,4 @@ canvas{max-width:100%;height:auto;border-radius:16px}
 <main id="pad" hidden><p id="status">Connecting…</p><button id="enable">Turn on motion</button>
 <button id="left">Move left</button><button id="right">Move right</button>
 <button id="swing">Hold, swing, let go</button></main>
-<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script><script src="view3d.js"></script><script src="sfx.js"></script><script src="tennis.js"></script><script src="baseball.js"></script><script src="golf.js"></script><script src="boxing.js"></script><script src="common.js"></script><script src="app.js"></script></body></html>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script><script src="view3d.js"></script><script src="sfx.js"></script><script src="tennis.js"></script><script src="baseball.js"></script><script src="golf.js"></script><script src="boxing.js"></script><script src="common.js"></script><script src="bowlscore.js"></script><script src="app.js"></script></body></html>
