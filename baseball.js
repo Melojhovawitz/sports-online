@@ -2,6 +2,8 @@
 let Baseball;
 function newBaseball() {
   let stopped = false;
+  const HOMES = [[15,-22],[7,-33],[-7,-33],[-15,-22],[28,-52],[0,-62],[-28,-52]], BASES = [[0,0],[19.4,-19.4],[0,-38.8],[-19.4,-19.4],[0,0]];
+  let spots = HOMES.map(h => [...h]), runners = [], pool = [], trail = [], frame = 0;
   let R, scene, cam, ballMesh, P, men, fielders, marks, hud, msg, level = .1, last = 0;
   let half = 0, runs = [0,0], balls = 0, strikes = 0, outs = 0, bases = [0,0,0], phase = 'wait', t = 0, shot, done = false;
   const bat = () => half%2, arm = () => 1-half%2, inning = () => Math.floor(half/2)+1;
@@ -33,15 +35,19 @@ function newBaseball() {
     men = list.map(w => { const m = V.person(w); scene.add(m); return m; });
     const stick = new THREE.Mesh(new THREE.CylinderGeometry(.06,.03,.95,16), new THREE.MeshStandardMaterial({color:'#c8944f'}));
     stick.position.set(0,-.9,.1); men.forEach(m => m.userData.arm.add(stick.clone()));
-    fielders = [[15,-22],[7,-33],[-7,-33],[-15,-22],[28,-55],[0,-65],[-28,-55]].map(([x,z]) => { const m = V.person({shirt:'#e2e8f0'}); m.userData.home = [x,z]; m.position.set(x,0,z); scene.add(m); return m; });
-    ballMesh = add(new THREE.SphereGeometry(.09,16,12),'#ffffff'); ballMesh.castShadow = true;
+    fielders = HOMES.map(([x,z]) => { const m = V.person({shirt:'#e2e8f0'}); m.position.set(x,0,z); scene.add(m); return m; });
+    pool = [0,1,2,3,4].map(() => { const m = V.person({shirt:'#ffd23f', hat:'Cap'}); m.visible = false; scene.add(m); return m; });
+    const zone = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(.56,.75)), new THREE.LineBasicMaterial({color:'#ffffff'}));
+    zone.position.set(0,.95,0); scene.add(zone);
+    trail = [...Array(8)].map((_,i) => add(new THREE.SphereGeometry(.13-i*.012,8,6),'#ffe066'));
+    ballMesh = add(new THREE.SphereGeometry(.17,16,12),'#ffffff'); ballMesh.castShadow = true;
     reset(); say('Play ball!'); requestAnimationFrame(loop);
   }
   function say(text) {
     const on = ['1st','2nd','3rd'].filter((_,i) => bases[i]).join(', ') || 'empty';
     msg.textContent = `${text} ${P[0].name} ${runs[0]}, ${P[1].name} ${runs[1]}. ${half%2 ? 'Bottom' : 'Top'} ${inning()}. Balls ${balls}, strikes ${strikes}, outs ${outs}. Bases: ${on}.`;
   }
-  function reset() { phase = 'wait'; t = 0; fielders.forEach(f => f.position.set(f.userData.home[0],0,f.userData.home[1])); }
+  function reset() { phase = 'wait'; t = 0; spots = HOMES.map(h => [...h]); }
   function act(i, power=.7, spin=0) {
     if (!P || done) return;
     const who = phase === 'wait' ? arm() : bat();
@@ -63,11 +69,21 @@ function newBaseball() {
     const q = 1 - Math.abs(e)/.15, dist = 8 + q*q*70 + power*30*q, angle = e*8;
     SFX.play('racket');
     phase = 'fly'; t = 0;
-    shot = {dist, angle, foul: Math.abs(angle) > .78, T: 1 + dist/40, x: Math.sin(angle)*dist, z: -Math.cos(angle)*dist, homer: dist >= 86 && Math.abs(angle) <= .78};
-    if (shot.homer) SFX.play('cheer');
+    shot = {dist, angle, early: e < 0, foul: Math.abs(angle) > .78, T: .8 + dist/35, x: Math.sin(angle)*dist, z: -Math.cos(angle)*dist, homer: dist >= 99 && Math.abs(angle) <= .78};
+    let best = 0, gap = 1e9;
+    HOMES.forEach(([x,z],i) => { const d = Math.hypot(x-shot.x, z-shot.z); if (d < gap) { gap = d; best = i; } });
+    shot.who = best; shot.caught = !shot.homer && !shot.foul && gap <= 1.2 + Math.max(0, shot.T-.5)*6;
+    SFX.play(shot.homer ? 'cheer' : 'pin');
   }
   function advance(n, walk) {
-    let r = 0;
+    let r = 0, forced = true;
+    for (let base=1; base<=3; base++) {
+      const who = runners.find(q => q.goal === base);
+      if (!walk) continue;
+      if (!who) forced = false; else if (forced) who.goal++;
+    }
+    if (!walk) runners.forEach(q => q.goal += n);
+    runners.push({at:0, goal: walk ? 1 : n});
     if (walk) { if (bases[0]) { if (bases[1]) { if (bases[2]) r++; bases[2] = 1; } bases[1] = 1; } bases[0] = 1; }
     else {
       for (let i=2;i>=0;i--) if (bases[i]) { bases[i] = 0; if (i+n > 2) r++; else bases[i+n] = 1; }
@@ -76,7 +92,7 @@ function newBaseball() {
     runs[bat()] += r; if (r) SFX.play('cheer');
   }
   function end(text) {
-    if (outs === 3) { half++; outs = balls = strikes = 0; bases = [0,0,0]; text += ' Switch sides.'; }
+    if (outs === 3) { half++; outs = balls = strikes = 0; bases = [0,0,0]; runners = []; text += ' Switch sides.'; }
     const walkoff = half%2 === 1 && inning() >= 3 && runs[1] > runs[0];
     if (walkoff || half >= 6) {
       done = true; SFX.play('win');
@@ -87,7 +103,7 @@ function newBaseball() {
   }
   const next = () => { balls = strikes = 0; };
   function judgePitch() {
-    if (shot.swung || Math.abs(shot.x) < .28) { if (++strikes === 3) { outs++; next(); return end('Strikeout!'); } return end('Strike.'); }
+    if (shot.swung || Math.abs(shot.x) < .28) { if (++strikes === 3) { outs++; next(); return end('Strikeout!'); } return end(!shot.swung ? 'Strike.' : shot.swingAt < shot.T - .15 ? 'Too early! Strike.' : shot.swingAt > shot.T + .15 ? 'Too late! Strike.' : 'Missed! Strike.'); }
     if (++balls === 4) { advance(1, true); next(); return end('Walk.'); }
     end('Ball.');
   }
@@ -96,9 +112,8 @@ function newBaseball() {
     if (shot.foul) { if (strikes < 2) strikes++; return end('Foul ball.'); }
     next();
     if (shot.homer) { advance(4); return end('HOME RUN!'); }
-    if (d < 35) { outs++; return end('Fielded. Out!'); }
-    if (Math.random() < .45) { outs++; return end('Caught. Out!'); }
-    const n = d < 60 ? 1 : d < 75 ? 2 : 3;
+    if (shot.caught) { outs++; return end(d < 35 ? 'Ground out!' : 'Caught! Out!'); }
+    const n = d < 55 ? 1 : d < 85 ? 2 : 3;
     advance(n); end(['Single!','Double!','Triple!'][n-1]);
   }
   function step(dt) {
@@ -109,9 +124,9 @@ function newBaseball() {
       if (phase === 'pitch' && t > shot.T + .25) judgePitch();
     } else {
       const k = Math.min(t/shot.T, 1);
-      if (!shot.foul && !shot.homer) {
-        const f = fielders.reduce((a,b) => Math.hypot(a.position.x-shot.x, a.position.z-shot.z) < Math.hypot(b.position.x-shot.x, b.position.z-shot.z) ? a : b);
-        f.position.x += (shot.x-f.position.x)*dt*1.5; f.position.z += (shot.z-f.position.z)*dt*1.5;
+      if (!shot.foul && !shot.homer && t > .45) {
+        const f = spots[shot.who], dx = shot.x-f[0], dz = shot.z-f[1], d = Math.hypot(dx,dz), go = Math.min(d, 6*dt);
+        if (d > .01) { f[0] += dx/d*go; f[1] += dz/d*go; }
       }
       if (k === 1 && t > shot.T + .8) judgeHit();
     }
@@ -124,8 +139,8 @@ function newBaseball() {
       x = shot.x*k + shot.curve*Math.sin(Math.min(k,1)*Math.PI); z = -17.4*(1-k); y = 1.8 - .9*k;
     } else if (phase === 'fly') {
       const k = Math.min(t/shot.T, 1);
-      x = shot.x*k; z = shot.z*k; y = (1-k) + Math.sin(k*Math.PI)*shot.dist*.22 + (shot.homer ? k*6 : 0);
-      want.set(x*.6, 5 + y*.5, z*.6 + 10); look.set(x,y,z);
+      x = shot.x*k; z = shot.z*k; y = (1-k) + Math.sin(k*Math.PI)*(shot.dist < 35 ? 1.5 : shot.dist*.15) + (shot.homer ? k*6 : 0) + .15;
+      want.set(x*.55, 7 + y*.6, z*.55 + 14); look.set(x, y*.7, z);
     }
     ballMesh.position.set(x,y,z);
     const b = men[bat()], p = men[arm()];
@@ -135,7 +150,18 @@ function newBaseball() {
     p.userData.arm.rotation.x = phase === 'pitch' ? Math.max(0, 3 - t*10) : .3;
     b.userData.arm.children.at(-1).visible = true; p.userData.arm.children.at(-1).visible = false;
     marks.forEach((m,i) => m.material.color.set(bases[i] ? P[bat()].shirt : '#ffffff'));
-    cam.position.lerp(want, .08); cam.lookAt(look);
+    cam.position.lerp(want, .12); cam.lookAt(look);
+    fielders.forEach((m,i) => m.position.set(spots[i][0], 0, spots[i][1]));
+    trail.forEach((m,i) => { const prev = i ? trail[i-1] : ballMesh; m.visible = phase !== 'wait'; if (frame % 2 === 0) m.position.copy(prev.position); });
+    frame++;
+    runners = runners.filter(q => q.at < 4);
+    pool.forEach((m,i) => {
+      const q = runners[i]; m.visible = !!q; if (!q) return;
+      q.at = Math.min(q.goal, q.at + .025, 4);
+      const n = Math.min(3, Math.floor(q.at)), k = q.at - n, a = BASES[n], b = BASES[n+1];
+      m.position.set(a[0] + (b[0]-a[0])*k + .8, q.goal > q.at ? Math.abs(Math.sin(q.at*18))*.15 : 0, a[1] + (b[1]-a[1])*k);
+      m.rotation.y = Math.atan2(b[0]-a[0], b[1]-a[1]);
+    });
   }
   function loop(now) {
     if (stopped) return;
