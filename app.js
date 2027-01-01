@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const clamp = (v,a,b) => Math.max(a, Math.min(b, Number(v) || 0));
-const PREFIX = 'sportsonline-v1-';
+const PREFIX = 'sportsonline-v2-';
 const room = new URLSearchParams(location.search).get('pad');
 room ? phone() : host();
 
@@ -46,34 +46,26 @@ function phone() {
 }
 
 function host() {
-  const cv = $('c'), g = cv.getContext('2d');
+  const cv = $('c');
   const code = Array.from({length:5}, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random()*31|0]).join('');
   let players = [], turn = 0, pins = [], ball = null, aim = 0, spin = 0, hold = 0, friend = null, inbox = [], started = false, over = false, pads = 0;
 
   // Character: saved in this browser
-  const fields = ['name','skin','hair','shirt','style'];
-  try { const s = JSON.parse(localStorage.getItem('so-me')); fields.forEach(f => s?.[f] && ($(f).value = s[f])); } catch {}
-  const look = () => Object.fromEntries(fields.map(f => [f, $(f).value]));
-  function drawPerson(c, p, x, y, k) {
-    c.save(); c.translate(x, y); c.scale(k, k);
-    const dot = (x,y,r,col) => { c.fillStyle = col; c.beginPath(); c.arc(x,y,r,0,7); c.fill(); };
-    c.fillStyle = '#22304a'; c.fillRect(-24,40,18,45); c.fillRect(6,40,18,45);
-    if (p.style === '1') { c.fillStyle = p.hair; c.fillRect(-36,-45,72,70); }
-    c.fillStyle = p.shirt; c.beginPath(); c.roundRect(-32,-12,64,62,20); c.fill();
-    dot(0,-42,32,p.skin);
-    c.fillStyle = p.style === '3' ? p.shirt : p.hair;
-    c.beginPath(); c.arc(0,-48,33,Math.PI,0); c.fill();
-    if (p.style === '2') for (let i=-2;i<3;i++) { c.beginPath(); c.moveTo(i*13-8,-72); c.lineTo(i*15,-98); c.lineTo(i*13+8,-72); c.fill(); }
-    if (p.style === '3') c.fillRect(0,-54,48,9);
-    dot(-11,-40,4,'#17202e'); dot(11,-40,4,'#17202e');
-    c.restore();
-  }
-  const preview = () => {
-    const f = $('face').getContext('2d'); f.clearRect(0,0,160,200); drawPerson(f, look(), 80, 110, 1);
-    try { localStorage.setItem('so-me', JSON.stringify(look())); } catch {}
-  };
-  fields.forEach(f => $(f).oninput = preview); preview();
-  const safe = p => ({name:String(p?.name || 'Friend').slice(0,12), skin:String(p?.skin), hair:String(p?.hair), shirt:String(p?.shirt), style:String(p?.style)});
+  const opts = {style:['Short','Long','Spiky','Bun','Bald'], head:['Round','Egg','Cube','Can'], body:['Capsule','Box','Round','Cone'], hat:['None','Cap','Top hat','Crown'], glasses:['None','Round','Shades'], shape:V.SHAPES, spot:V.SPOTS};
+  for (const [id,list] of Object.entries(opts)) $(id).append(...list.map(v => new Option(v)));
+  const fields = ['name','skin','hair','eyes','shirt','pants','style','head','body','hat','glasses','height','width'];
+  let parts = [];
+  try { const s = JSON.parse(localStorage.getItem('so-me2')); fields.forEach(f => s?.[f] && ($(f).value = s[f])); parts = s?.parts || []; } catch {}
+  const look = () => ({...Object.fromEntries(fields.map(f => [f, $(f).value])), parts});
+  const show = V.preview($('face'));
+  const preview = () => { show(look()); try { localStorage.setItem('so-me2', JSON.stringify(look())); } catch {} };
+  fields.forEach(f => $(f).oninput = preview);
+  const sliders = ['size','x','y','turn'];
+  $('add').onclick = () => { if (parts.length < 20) { parts.push({shape:$('shape').value, spot:$('spot').value, color:$('color').value, size:1, x:0, y:0, turn:0}); sliders.forEach(k => $(k).value = k === 'size' ? 1 : 0); preview(); } };
+  sliders.forEach(k => $(k).oninput = () => { const q = parts.at(-1); if (q) { q[k] = +$(k).value; preview(); } });
+  $('undo').onclick = () => { parts.pop(); preview(); };
+  preview();
+  const safe = p => ({...Object.fromEntries(fields.map(f => [f, String(p?.[f] ?? '').slice(0,20)])), name:String(p?.name || 'Friend').slice(0,12), parts:Array.isArray(p?.parts) ? p.parts.slice(0,20) : []});
 
   // Networking (PeerJS handles the introductions, then data goes peer to peer)
   const peer = new Peer(PREFIX + code);
@@ -118,7 +110,7 @@ function host() {
     started = true;
     players = list.map(p => ({...p, name: p.name || 'Player 1', frames: [[]]}));
     $('menu').hidden = true; $('game').hidden = false;
-    rack(); ready(); requestAnimationFrame(loop);
+    V.init(cv); rack(); ready(); requestAnimationFrame(loop);
   }
   function rack() {
     pins = [];
@@ -238,44 +230,19 @@ function host() {
     }));
   }
 
-  let last = 0, acc = 0, cam = 0;
+  let last = 0, acc = 0;
   function loop(now) {
-    acc += Math.min((now - (last || now))/1000, .05); last = now;
+    const dt = Math.min((now - (last || now))/1000, .05); last = now;
     if (!ball && !over && cur().type === 'remote' && inbox.length) roll(inbox.shift());
+    const slow = !!ball && !ball.gutter && ball.y > 16 && ball.y < 19.6;
+    const pace = slow ? .22 : 1;
+    acc += dt*pace;
     while (acc >= 1/240) {
       acc -= 1/240;
       if (ball) { step(1/240); if (ball.t > 18/ball.vy + 2) finish(); }
     }
-    cam = ball ? Math.max(0, Math.min(ball.y - 1, 13)) : 0;
-    draw(); requestAnimationFrame(loop);
-  }
-  function at(x, y, h=0) {
-    const s = 1000/Math.max(y - cam + 3, .6);
-    return [480 + x*s, 150 + (1.3-h)*s, s];
-  }
-  function quad(x1, x2, col) {
-    g.fillStyle = col; g.beginPath();
-    [[x1,cam-2],[x2,cam-2],[x2,19.4],[x1,19.4]].forEach(([x,y]) => { const [a,b] = at(x,y); g.lineTo(a,b); });
-    g.fill();
-  }
-  function oval(x,y,rx,ry,col) { g.fillStyle = col; g.beginPath(); g.ellipse(x,y,rx,ry,0,0,7); g.fill(); }
-  function draw() {
-    g.fillStyle = '#0f2d52'; g.fillRect(0,0,960,600);
-    quad(-.75,.75,'#33475f'); quad(-.53,.53,'#e8b66b');
-    for (let i=-3;i<4;i+=2) quad(i*.13-.005, i*.13+.005, '#c9934a');
-    pins.filter(p => !p.gone).sort((a,b) => b.y-a.y).forEach(p => {
-      const [x,y,s] = at(p.x,p.y);
-      if (p.down) return oval(x, y, .19*s, .05*s, '#ddd');
-      oval(x, y-.11*s, .06*s, .11*s, '#fff'); oval(x, y-.27*s, .035*s, .07*s, '#fff');
-      g.fillStyle = '#e4572e'; g.fillRect(x-.033*s, y-.25*s, .066*s, .025*s);
-    });
-    const p = cur(), bx = ball ? ball.x : aim, by = ball ? ball.y : 0;
-    if (by < 19.3) { const [x,y,s] = at(bx, by, .108); oval(x, y, .108*s, .108*s, p.shirt); oval(x-.03*s, y-.04*s, .018*s, .018*s, '#111'); oval(x+.02*s, y-.045*s, .018*s, .018*s, '#111'); }
-    if (!ball && !over) {
-      drawPerson(g, p, ...at(aim - .42, .1, .4).slice(0,2), 1.6);
-      g.fillStyle = '#fff'; g.font = '800 20px Nunito';
-      g.fillText(`Curve ${spin > 0 ? 'right' : spin < 0 ? 'left' : 'none'}`, 20, 35);
-      if (hold) g.fillRect(20, 50, 200*Math.min((performance.now()-hold)/1200, 1), 14);
-    }
+    V.render({pins, shot:ball, aim, who:cur(), slow, dt:dt*pace});
+    $('hud').textContent = (slow ? 'Slow motion  ' : '') + (hold ? 'Power ' + Math.round(100*Math.min((now-hold)/1200,1)) + '%' : 'Curve ' + (spin > 0 ? 'right' : spin < 0 ? 'left' : 'none'));
+    requestAnimationFrame(loop);
   }
 }
