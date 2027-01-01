@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id);
   const touch = matchMedia('(pointer:coarse)').matches;
   const HELP = {   // [keyboard, touch]
-    Bowling: ['← → move, A / D curve, hold Space and release to bowl. Over 85% power gets wild', 'Drag the lane to move. Hold Bowl, slide sideways to curve, let go'],
+    Bowling: ['← → move, A / D curve, hold Space and release to bowl', 'Drag the lane to move. Hold Bowl, slide sideways to curve, let go'],
     Tennis: ['Press Space just as the ball reaches you (Enter: player 2)', 'Release Swing just as the ball reaches you. Hold longer to hit harder'],
     Baseball: ['Space swings or throws fast, Enter throws slow, A / D curve', 'Tap to swing. Pitching: hold longer for a fastball, slide to curve'],
     Golf: ['← → aim, hold Space and release', 'Drag to aim. Hold Swing and let go'],
