@@ -43,7 +43,7 @@ const Baseball = (() => {
   function act(i, power=.7, spin=0) {
     if (!P || done) return;
     const who = phase === 'wait' ? arm() : bat();
-    if (P[who].type === 'bot' || (i != null && P[1].type === 'local' && i !== who)) return;
+    if (P[who].type === 'bot' || (i != null && P[1].type !== 'bot' && i !== who)) return;
     if (phase === 'wait' && t > 1) pitch(power, spin);
     else if (phase === 'pitch') swing(power);
   }
