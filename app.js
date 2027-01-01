@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const clamp = (v,a,b) => Math.max(a, Math.min(b, Number(v) || 0));
-const PREFIX = 'sportsonline-v2-';
+const PREFIX = 'sportsonline-v3-';
 const room = new URLSearchParams(location.search).get('pad');
 room ? phone() : host();
 
@@ -48,7 +48,7 @@ function phone() {
 function host() {
   const cv = $('c');
   const code = Array.from({length:5}, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random()*31|0]).join('');
-  let players = [], turn = 0, pins = [], ball = null, aim = 0, spin = 0, hold = 0, friend = null, inbox = [], started = false, tennis = false, ballpark = false, golf = false, boxing = false, over = false, pads = 0;
+  let players = [], turn = 0, pins = [], ball = null, aim = 0, spin = 0, hold = 0, friend = null, inbox = [], started = false, tennis = false, ballpark = false, golf = false, boxing = false, online = false, watching = false, over = false, pads = 0;
 
   // Character: saved in this browser
   const opts = {style:['Short','Long','Spiky','Bun','Bald'], head:['Round','Egg','Cube','Can'], body:['Capsule','Box','Round','Cone'], hat:['None','Cap','Top hat','Crown'], glasses:['None','Round','Shades'], shape:V.SHAPES, spot:V.SPOTS};
@@ -84,9 +84,11 @@ function host() {
       c.on('data', m => {
         if (m.t === 'hello' && !started) {
           const me = look(), them = safe(m.me);
-          c.send({t:'start', host: me});
-          begin([{...me, type:'local'}, {...them, type:'remote'}]);
+          const list = [{...me, type:'local'}, {...them, type:'remote'}];
+          if ($('sport').value === 'Bowling') { c.send({t:'start', host: me}); begin(list); }
+          else share(c, list);
         } else if (m.t === 'roll') inbox.push(m);
+        else if (m.t === 'in' && online && m.m) input({t:String(m.m.t), d:clamp(m.m.d,-1,1), power:clamp(m.m.power,0,1), spin:clamp(m.m.spin,-1,1)}, 1, true);
       });
       c.on('close', () => $('msg').textContent = 'Your friend left. Press Menu.');
     } else c.on('open', () => c.close());
@@ -99,12 +101,42 @@ function host() {
     friend.on('data', m => {
       if (m.t === 'start' && !started) begin([{...safe(m.host), type:'remote'}, {...look(), type:'local'}]);
       else if (m.t === 'roll') inbox.push(m);
+      else if (m.t === 'watch' && !started) {
+        started = watching = true;
+        $('menu').hidden = true; $('game').hidden = false; cv.hidden = true; $('feed').hidden = false;
+        $('scores').textContent = 'You are player 2. Space (hold and release) swings, ← → move or dodge, A / D curve.';
+      } else if (m.t === 'text' && watching) { $('msg').textContent = m.msg; $('hud').textContent = m.hud; }
+      else if (m.t === 'sfx' && ['roll','pin','racket','bounce','cheer','win','click'].includes(m.n)) SFX.play(m.n);
     });
     friend.on('close', () => $('msg').textContent = 'Your friend left. Press Menu.');
   };
   $('solo').onclick = () => play([{...look(), type:'local'}, {name:'Bot', skin:'#8fd0e8', hair:'#46607a', shirt:'#6a4c93', style:'2', type:'bot'}]);
   $('local').onclick = () => play([{...look(), type:'local'}, {name:'Player 2', skin:'#e8b48f', hair:'#111111', shirt:'#2a9d8f', style:'3', type:'local'}]);
 
+  peer.on('call', call => {
+    if (!friend || call.peer !== friend.peer) return;
+    call.answer();
+    call.on('stream', stream => { $('feed').srcObject = stream; $('feed').play(); });
+  });
+  function share(c, list) {
+    online = true;
+    play(list);
+    c.send({t:'watch'});
+    peer.call(c.peer, cv.captureStream(30));
+    const sound = SFX.play;
+    SFX.play = n => { sound(n); if (c.open) c.send({t:'sfx', n}); };
+    setInterval(() => c.open && c.send({t:'text', msg:$('msg').textContent, hud:$('hud').textContent}), 200);
+  }
+  let pressed = 0;
+  addEventListener('keydown', e => {
+    if (!watching || e.repeat) return;
+    if (e.code === 'Space') { e.preventDefault(); pressed = performance.now(); }
+    const k = {ArrowLeft:{t:'move',d:-1}, ArrowRight:{t:'move',d:1}, KeyA:{t:'throw',power:.9,spin:-1}, KeyD:{t:'throw',power:.9,spin:1}}[e.code];
+    if (k) input(k);
+  });
+  addEventListener('keyup', e => {
+    if (watching && e.code === 'Space' && pressed) { input({t:'throw', power:Math.min(1,(performance.now()-pressed)/1000), spin:0}); pressed = 0; }
+  });
   function play(list) {
     const sport = $('sport').value;
     if (started || sport === 'Bowling') return begin(list);
@@ -116,17 +148,17 @@ function host() {
   addEventListener('keydown', e => { if (tennis && !e.repeat && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); Tennis.swing(e.code === 'Enter' && players[1].type === 'local' ? 1 : 0); } });
   addEventListener('keydown', e => {
     const k = {Space:[.9,0], Enter:[.3,0], KeyA:[.9,-1], KeyD:[.9,1]}[e.code];
-    if (ballpark && k && !e.repeat) { e.preventDefault(); Baseball.act(null, ...k); }
+    if (ballpark && k && !e.repeat) { e.preventDefault(); Baseball.act(online ? 0 : null, ...k); }
   });
   let swingStart = 0;
   addEventListener('keydown', e => {
     if (!golf) return;
     if (e.code === 'Space') { e.preventDefault(); swingStart ||= performance.now(); }
-    if (e.code === 'ArrowLeft') Golf.act(null, {t:'move', d:-1});
-    if (e.code === 'ArrowRight') Golf.act(null, {t:'move', d:1});
+    if (e.code === 'ArrowLeft') Golf.act(online ? 0 : null, {t:'move', d:-1});
+    if (e.code === 'ArrowRight') Golf.act(online ? 0 : null, {t:'move', d:1});
   });
   addEventListener('keyup', e => {
-    if (golf && e.code === 'Space' && swingStart) { Golf.act(null, {t:'throw', power:(performance.now()-swingStart)/1200}); swingStart = 0; }
+    if (golf && e.code === 'Space' && swingStart) { Golf.act(online ? 0 : null, {t:'throw', power:(performance.now()-swingStart)/1200}); swingStart = 0; }
   });
   addEventListener('keydown', e => {
     if (!boxing || e.repeat) return;
@@ -164,11 +196,13 @@ function host() {
     aim = clamp(target + (Math.random()-.5)*2*err, -.45, .45);
     roll({x:aim, v:7.5, s:0});
   }
-  function input(m, i = 0) {
-    if (boxing) return Boxing.act(pads > 1 ? i : 0, m);
-    if (golf) return Golf.act(pads > 1 ? i : null, m);
-    if (ballpark) { if (m.t === 'throw') Baseball.act(pads > 1 ? i : null, clamp(m.power,0,1), clamp(m.spin,-1,1)); return; }
-    if (tennis) { if (m.t === 'throw') Tennis.swing(players[i]?.type === 'local' ? i : 0, clamp(m.power,0,1), clamp(m.spin,-1,1)); return; }
+  function input(m, i = 0, fromFriend = false) {
+    if (watching) { if (friend.open) friend.send({t:'in', m}); return; }
+    if (online) i = fromFriend ? 1 : 0;
+    if (boxing) return Boxing.act(online || pads > 1 ? i : 0, m);
+    if (golf) return Golf.act(online || pads > 1 ? i : null, m);
+    if (ballpark) { if (m.t === 'throw') Baseball.act(online || pads > 1 ? i : null, clamp(m.power,0,1), clamp(m.spin,-1,1)); return; }
+    if (tennis) { if (m.t === 'throw') Tennis.swing(online || players[i]?.type === 'local' ? i : 0, clamp(m.power,0,1), clamp(m.spin,-1,1)); return; }
     if (!started || over || ball || cur().type !== 'local') return;
     if (m.t === 'move') aim = clamp(aim + Math.sign(m.d)*.05, -.45, .45);
     if (m.t === 'throw') fire(clamp(m.power,0,1), clamp(m.spin,-1,1));
@@ -185,7 +219,7 @@ function host() {
   }
 
   addEventListener('keydown', e => {
-    if (!started || tennis || ballpark || golf || boxing) return;
+    if (!started || tennis || ballpark || golf || boxing || watching) return;
     if (e.code === 'Space') e.preventDefault();
     if (ball || over || cur().type !== 'local') return;
     if (e.code === 'ArrowLeft') input({t:'move', d:-1});
