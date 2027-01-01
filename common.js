@@ -7,13 +7,14 @@
     Tennis: ['Press Space just as the ball reaches you (Enter: player 2)', 'Release Swing just as the ball reaches you. Hold longer to hit harder'],
     Baseball: ['Space swings or throws fast, Enter throws slow, A / D curve', 'Tap to swing. Pitching: hold longer for a fastball, slide to curve'],
     Golf: ['← → aim, hold Space and release', 'Drag to aim. Hold Swing and let go'],
-    Boxing: ['Space punches, ← → dodge (player 2: Enter, A / D)', 'Hold and release to punch, arrows dodge']
+    Boxing: ['Hold Space longer for a harder punch, ↓ blocks, ← → dodge (player 2: Enter, S, A / D)', 'Hold Punch longer to hit harder. Hold Block to guard, arrows dodge']
   };
   let held = null;
   window.showControls = sport => {
     $('help').textContent = HELP[sport][touch ? 1 : 0];
     $('touch').hidden = !touch;
     $('swing1').textContent = sport === 'Bowling' ? 'Bowl' : sport === 'Boxing' ? 'Punch' : 'Swing';
+    $('block').hidden = sport !== 'Boxing';
     $('swing2').hidden = !(window.twoHere && (sport === 'Tennis' || sport === 'Boxing'));
   };
   const send = (m, i=0) => window.touchInput && window.touchInput(m, i);
@@ -29,6 +30,10 @@
     };
     b.oncontextmenu = e => e.preventDefault();
   });
+  const bl = $('block');
+  bl.onpointerdown = e => { bl.setPointerCapture(e.pointerId); send({t:'block', on:true}); };
+  bl.onpointerup = bl.onpointercancel = () => send({t:'block', on:false});
+  bl.oncontextmenu = e => e.preventDefault();
   $('tl').onclick = () => send({t:'move', d:-1});
   $('tr').onclick = () => send({t:'move', d:1});
   for (const el of [$('view')]) {   // drag sideways to aim
